@@ -104,6 +104,7 @@
       <div class="hp" aria-hidden="true"><input type="text" id="website" tabindex="-1" autocomplete="off"></div>
       <button type="submit" class="submit" id="go">📚 ចុះឈ្មោះ ហើយចូលបណ្ណាល័យ<span class="en" style="color:#fff">Register and open the library</span></button>
       <div class="sum" id="sum"></div>
+      <p class="ou-note" style="font-size:.78em;color:#546E7A;line-height:1.7;margin:12px 0 0">📊 យើងកត់ត្រាការប្រើប្រាស់បណ្ណាល័យ (សៀវភៅដែលបើក ទំព័រដែលអាន រយៈពេល ប្រភេទឧបករណ៍) ដើម្បីកែលម្អបណ្ណាល័យ។ កំណត់ត្រានេះ មិនមានឈ្មោះ ឬអ៊ីម៉ែលទេ។<span class="en" style="display:block">We record how the library is used (books opened, pages read, time, type of device) to improve it. These records have no names or email addresses.</span></p>
       <p class="login">បានចុះឈ្មោះហើយឬ? / Already registered? <a href="khmer_library_landing.html">ចូលប្រើ / Log in</a></p>
     </form>
   </div>
@@ -115,6 +116,8 @@
     <button type="button" id="done-go">📚 ចូលបណ្ណាល័យឥឡូវនេះ / Go to the library</button>
   </div>
   
+<script>window.OU_CFG = { api: 'https://script.google.com/macros/s/AKfycbzBtCy3Ugt7hqpeFseNveL3-bJu1KvizlH0bJfFMfOKJiBgPauJftC95kB-Llc9tgZt2w/exec', prefix: 'km', page: 'register' };</script>
+<script src="library_usage.js?v=1"></script>
 <script>
 (function () {
   var API = 'https://script.google.com/macros/s/AKfycbzBtCy3Ugt7hqpeFseNveL3-bJu1KvizlH0bJfFMfOKJiBgPauJftC95kB-Llc9tgZt2w/exec';
@@ -129,6 +132,7 @@
   var ATTR = [['កុមារ (Child)', '🧒'], ['ឪពុកម្ដាយ ឬគ្រួសារ (Parent or family)', '👪'], ['គ្រូបង្រៀន (Teacher)', '🏫'], ['បណ្ណារក្ស (Librarian)', '📚'],
     ['អង្គការគាំទ្រ (Support organization)', '🤝'], ['ផ្សេងទៀត (Other)', '✨']];
   var $ = function (id) { return document.getElementById(id); };
+  function ou(n, o) { try { if (window.OU) OU.ev(n, o); } catch (e) {} }   // usage record (library_usage.js)
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   // "Khmer (English)" → Khmer part / English part
   function lo(v) { var m = /^(.*?)\s*\(([^()]*)\)\s*$/.exec(v); return m ? m[1] : v; }
@@ -169,15 +173,17 @@
     if (!picked($('gender')).length) bad.push('gender');
     if (!$('province').value) bad.push('province');
     ['name', 'email', 'birth', 'gender', 'province'].forEach(function (k) { $('b-' + k).classList.toggle('err', bad.indexOf(k) >= 0); });
+    if (bad.length) ou('register_invalid', { det: bad.join(', ') });
     if (bad.length) $('b-' + bad[0]).scrollIntoView({ behavior: 'smooth', block: 'center' });
     return !bad.length;
   }
   function showSum(t) { $('sum').innerHTML = t; $('sum').style.display = t ? 'block' : 'none'; }
 
   function finish(res, email) {
+    ou('register_done', { det: res.existed ? 'already a member' : 'new' });
     try {
-      if (res.token) localStorage.setItem('lo_lr_token_v1', JSON.stringify({ token: res.token, exp: res.exp }));
-      if (typeof res.reader === 'boolean') localStorage.setItem('lo_lr_reader', res.reader ? '1' : '0');
+      if (res.token) localStorage.setItem('km_lr_token_v1', JSON.stringify({ token: res.token, exp: res.exp }));
+      if (typeof res.reader === 'boolean') localStorage.setItem('km_lr_reader', res.reader ? '1' : '0');
       localStorage.setItem('lib_user_email', email);
       sessionStorage.setItem('lib_user', JSON.stringify({ email: email, name: res.name || $('name').value.trim() }));
     } catch (e) {}
@@ -187,6 +193,9 @@
     $('done-go').onclick = function () { location.href = url; };
     setTimeout(function () { location.href = url; }, 2500);
   }
+
+  var started = false;
+  $('f').addEventListener('input', function () { if (!started) { started = true; ou('register_start'); } });
 
   var sending = false;
   $('f').addEventListener('submit', function (ev) {
@@ -204,6 +213,7 @@
       fetch(API, { method: 'POST', body: body }).then(function (r) { return r.json(); }).then(function (res) {
         if (res && res.ok && res.token !== undefined) return finish(res, email);
         if (res && res.ok) return finish(res, email);
+        ou('register_failed', { det: String((res && (res.field || res.error)) || 'unknown') });
         var map = { name: 'name', email: 'email', birth: 'birth', gender: 'gender', province: 'province' };
         if (res && map[res.field]) { $('b-' + map[res.field]).classList.add('err'); $('b-' + map[res.field]).scrollIntoView({ behavior: 'smooth', block: 'center' }); }
         else if (res && res.error === 'busy') showSum('មានការចុះឈ្មោះច្រើនពេក។ សូមសាកម្ដងទៀតនៅពេលក្រោយ។<br>Too many registrations now. Please try again later.');
@@ -211,6 +221,7 @@
         done();
       }).catch(function () {
         if (tries < 2) return setTimeout(send, 1500);
+        ou('register_failed', { det: 'connection' });
         showSum('មិនអាចភ្ជាប់បានទេ។ សូមពិនិត្យអ៊ីនធឺណិត ហើយចុចម្ដងទៀត។<br>Connection failed. Check the internet and try again.');
         done();
       });
